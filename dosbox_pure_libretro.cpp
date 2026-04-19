@@ -68,7 +68,7 @@ static Bit32u dbp_lastmenuticks, dbp_framecount, dbp_emu_waiting, dbp_paused_wor
 static Semaphore semDoContinue, semDidPause;
 static retro_throttle_state dbp_throttle;
 static std::string dbp_crash_message;
-static std::string dbp_content_path;
+static std::string dbp_content_path, dbp_frontend_conf;
 static std::string dbp_content_name;
 static retro_time_t dbp_boot_time;
 static size_t dbp_serializesize;
@@ -2674,6 +2674,7 @@ static void init_dosbox(bool forcemenu = false, bool reinit = false, const std::
 	DOSBOX_Init();
 	Section* autoexec = control->GetSection("autoexec");
 	if (dbconf) init_dosbox_load_dosboxconf(*dbconf, autoexec, force_puremenu, dbp_skip_c_mount);
+	else if (!dbp_frontend_conf.empty()) init_dosbox_load_dosboxconf(dbp_frontend_conf, autoexec, force_puremenu, dbp_skip_c_mount);
 	DBP_Run::PreInit(newcontent && !reinit);
 	check_variables();
 	dbp_boot_time = time_cb();
@@ -3279,7 +3280,15 @@ bool retro_load_game(const struct retro_game_info *info) //#4
 	//static const struct retro_audio_callback rac = { CallBacks::audio_callback, CallBacks::audio_set_state_callback };
 	//bool use_audio_callback = environ_cb(RETRO_ENVIRONMENT_SET_AUDIO_CALLBACK, (void*)&rac);
 
+	dbp_frontend_conf.clear();
 	if (info && info->path && *info->path) dbp_content_path = info->path;
+	if (info && info->meta && !strncmp(info->meta, "dbp_conf=", 9))
+	{
+		const char* conf_path = info->meta + 9;
+		ReadAndClose(rawFile::TryOpen(conf_path), dbp_frontend_conf);
+		if (dbp_frontend_conf.empty())
+			retro_notify(0, RETRO_LOG_WARN, "Unable to load frontend DOSBox conf: %s", conf_path);
+	}
 	init_dosbox();
 
 	return true;

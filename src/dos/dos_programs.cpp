@@ -39,6 +39,7 @@
 #include "inout.h"
 #include "dma.h"
 
+int MSCDEX_AddDrive(char driveLetter, const char* physicalPath, Bit8u& subUnit);
 
 #if defined(OS2)
 #define INCL DOSFILEMGR
@@ -321,6 +322,30 @@ public:
 				if(pos == std::string::npos) pos = 0; //No directory then erase string
 				lastconfigdir.erase(pos);
 				if (lastconfigdir.length())	temp_line = lastconfigdir + CROSS_FILESPLIT + temp_line;
+			}
+#endif
+#ifdef C_DBP_LIBRETRO
+			// Allow mounting a subdirectory from an already mounted DOS drive.
+			// This lets generated eXo configs use paths such as "mount d C:\CD -t cdrom"
+			// when C: is backed by a ZIP drive rather than a host-visible directory.
+			if (temp_line.size() >= 2 && temp_line[1] == ':' && isalpha((unsigned char)temp_line[0])) {
+				Bit8u source_drive = (Bit8u)(toupper((unsigned char)temp_line[0]) - 'A');
+				char source_dir[DOS_PATHLENGTH];
+				if (source_drive < DOS_DRIVES && Drives[source_drive] &&
+				    DOS_MakeName((char*)temp_line.c_str(), source_dir, &source_drive) &&
+				    Drives[source_drive] && Drives[source_drive]->TestDir(source_dir)) {
+					newdrive = new mirrorDrive(*Drives[source_drive], false, source_dir);
+					sprintf(newdrive->info, "MOUNT %c:\\%s", source_drive + 'A', source_dir);
+					if (cmd->FindString("-label", label, true)) newdrive->label.SetLabel(label.c_str(), iscdrom, false);
+					Drives[drive-'A'] = newdrive;
+					mem_writeb(Real2Phys(dos.tables.mediaid) + (drive-'A') * 9, mediaid);
+					if (iscdrom) {
+						Bit8u subUnit;
+						MSCDEX_AddDrive(drive, "", subUnit);
+					}
+					WriteOut(MSG_Get("PROGRAM_MOUNT_STATUS_2"), drive, newdrive->GetInfo());
+					return;
+				}
 			}
 #endif
 #ifndef C_DBP_HAVE_FPATH_NOCASE
